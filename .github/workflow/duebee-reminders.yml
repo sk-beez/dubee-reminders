@@ -1,0 +1,71 @@
+# DueBee reminder sender — runs for free on GitHub Actions.
+#
+# The schedule below wakes the sender every 15 minutes. It checks
+# whose reminder time (Chicago time) has arrived and sends their
+# push. Nobody gets buzzed twice: the sender writes a "sent" marker
+# in Firestore.
+#
+# Good to know:
+# - GitHub cron times are in UTC, but that doesn't matter here: the
+#   script itself converts to America/Chicago time.
+# - GitHub can start scheduled runs a few minutes late when it's
+#   busy. Reminders may land a few minutes after the chosen time.
+# - Scheduled runs only happen from the repository's default branch.
+# - In a PUBLIC repo, GitHub pauses scheduled workflows after 60 days
+#   with no activity in the repo. If reminders stop, open the Actions
+#   tab and re-enable the workflow (or make any tiny commit).
+# - Minutes: public repos get unlimited free Actions minutes. A
+#   private repo gets 2,000 free minutes/month, and every-15-minutes
+#   is about 2,880 runs/month (each run bills at least 1 minute), so
+#   a private repo would run out before month-end. Either keep this
+#   repo public (the code has no secrets in it — the key lives in
+#   GitHub Secrets, which nobody can see) or change the cron below
+#   to "*/30 * * * *" for a private repo.
+
+name: DueBee reminders
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (log what would be sent, send nothing)"
+        type: boolean
+        default: true
+      force:
+        description: "Ignore the time window (send any reminder due today, for testing)"
+        type: boolean
+        default: false
+
+# If a run is somehow still going when the next one starts, let the
+# new one wait instead of running both at once (double-buzz guard).
+concurrency:
+  group: duebee-reminders
+  cancel-in-progress: false
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install firebase-admin
+        run: npm install --no-audit --no-fund
+
+      - name: Send due reminders
+        env:
+          # The Firebase private key, stored as a GitHub secret.
+          # NEVER put the key itself in this file or anywhere in code.
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: node send-reminders.mjs
+
