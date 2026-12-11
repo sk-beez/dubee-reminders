@@ -1,0 +1,1 @@
+{"dependencies":{"firebase-admin":"^13.0.0"},"description":"Sends DueBee homework reminder push notifications on a free GitHub Actions schedule.","engines":{"node":">=20"},"name":"duebee-notification-sender","private":true,"scripts":{"start":"node send-reminders.mjs","test":"node test-reminders.mjs"},"type":"module","version":"1.0.0"}
